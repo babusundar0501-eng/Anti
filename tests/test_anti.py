@@ -38,13 +38,13 @@ class ScannerTests(unittest.TestCase):
     def test_pe_disguised_as_pdf(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "invoice.pdf"
-            path.write_bytes(b"MZ" + b"\\0" * 100)
+            path.write_bytes(b"MZ" + b"\0" * 100)
             self.assertEqual(anti.inspect_file(path)["status"], "threat")
 
     def test_macho_disguised_as_pdf(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "sample.pdf"
-            path.write_bytes(b"\\xfe\\xed\\xfa\\xcf" + b"\\0" * 32)
+            path.write_bytes(b"\xfe\xed\xfa\xcf" + b"\0" * 32)
             self.assertEqual(anti.inspect_file(path)["status"], "threat")
 
     def test_multiple_pe_injection_api_names_are_only_suspicious(self):
