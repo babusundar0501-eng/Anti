@@ -33,7 +33,7 @@ INJECTION_APIS = (
     b"VirtualAllocEx",
     b"WriteProcessMemory",
     b"CreateRemoteThread",
-    b"NtUnmapOfSection",
+    b"NtUnmapViewOfSection",
     b"SetWindowsHookEx",
 )
 DOC_EXTS = {
@@ -273,7 +273,7 @@ def save_manifest(entries: list[dict]) -> None:
 
 def _is_inside(path: Path, parent: Path) -> bool:
     try:
-        resolved = path.resolve(strict=True)
+        resolved = path.resolve(strict=False)
         root = parent.resolve(strict=True)
         return resolved == root or root in resolved.parents
     except OSError:
