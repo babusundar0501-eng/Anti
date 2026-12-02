@@ -236,6 +236,8 @@ def inspect_file(path: Path) -> dict:
 
 
 def load_manifest() -> list[dict]:
+    if MANIFEST.is_symlink():
+        raise ValueError("Quarantine manifest must not be a symbolic link")
     try:
         raw = MANIFEST.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -250,6 +252,12 @@ def save_manifest(entries: list[dict]) -> None:
     QUARANTINE_DIR.mkdir(parents=True, exist_ok=True)
     if QUARANTINE_DIR.is_symlink():
         raise OSError("Quarantine directory must not be a symbolic link")
+    try:
+        os.chmod(QUARANTINE_DIR, 0o700)
+    except OSError:
+        pass
+    if MANIFEST.is_symlink():
+        raise OSError("Quarantine manifest must not be a symbolic link")
 
     fd, temp_name = tempfile.mkstemp(prefix=".manifest-", suffix=".tmp", dir=QUARANTINE_DIR)
     temp_path = Path(temp_name)
@@ -298,6 +306,10 @@ def quarantine_file(path: Path, result: dict) -> bool:
         QUARANTINE_DIR.mkdir(parents=True, exist_ok=True)
         if QUARANTINE_DIR.is_symlink():
             raise OSError("Quarantine directory must not be a symbolic link")
+        try:
+            os.chmod(QUARANTINE_DIR, 0o700)
+        except OSError:
+            pass
 
         if sha256_file(path) != expected_hash:
             result["reasons"].append("Quarantine blocked: file content changed after scanning")
