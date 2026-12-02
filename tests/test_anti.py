@@ -175,5 +175,28 @@ class ScannerTests(unittest.TestCase):
                 self.assertFalse(anti.restore_item(entries[0]["id"]))
 
 
+    def test_symlinked_manifest_blocks_quarantine(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            quarantine = root / ".anti" / "quarantine"
+            quarantine.mkdir(parents=True)
+            target_manifest = root / "external-manifest.json"
+            target_manifest.write_text("[]", encoding="utf-8")
+            manifest = quarantine / "manifest.json"
+            try:
+                manifest.symlink_to(target_manifest)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symbolic links are unavailable on this platform")
+
+            source = root / "eicar.txt"
+            source.write_bytes(anti.EICAR)
+            with mock.patch.object(anti, "QUARANTINE_DIR", quarantine), mock.patch.object(
+                anti, "MANIFEST", manifest
+            ):
+                result = anti.inspect_file(source)
+                self.assertFalse(anti.quarantine_file(source, result))
+                self.assertTrue(source.exists())
+                self.assertEqual(target_manifest.read_text(encoding="utf-8"), "[]")
+
 if __name__ == "__main__":
     unittest.main()
