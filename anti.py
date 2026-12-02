@@ -316,6 +316,7 @@ def quarantine_file(path: Path, result: dict) -> bool:
             return False
 
         stored = QUARANTINE_DIR / f"{uuid.uuid4().hex}_{path.name}.quarantined"
+        # Never use shutil.move here: its cross-volume copy/delete fallback is not atomic.
         try:
             os.replace(path, stored)
         except OSError as exc:
