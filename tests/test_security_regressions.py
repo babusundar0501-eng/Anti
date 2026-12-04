@@ -1,0 +1,75 @@
+"""Harmless regression tests for the Anti scanner's core verdict pipeline."""
+import tempfile
+import unittest
+from pathlib import Path
+
+import anti
+
+
+class ScannerRegressionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_eicar_signature_split_across_chunk_boundary(self):
+        path = self.root / "sample.txt"
+        prefix = b"A" * (anti.CHUNK - 12)
+        path.write_bytes(prefix + anti.EICAR + b"Z" * 20)
+        result = anti.inspect_file(path)
+        self.assertEqual(result["status"], "threat")
+        self.assertEqual(result["severity"], "critical")
+        self.assertTrue(any("EICAR" in reason for reason in result["reasons"]))
+
+    def test_benign_text_is_not_called_malware(self):
+        path = self.root / "notes.txt"
+        path.write_text("This is a harmless test document.", encoding="utf-8")
+        result = anti.inspect_file(path)
+        self.assertEqual(result["status"], "clean")
+        self.assertEqual(len(result["sha256"]), 64)
+
+    def test_executable_header_disguised_as_document_is_flagged(self):
+        path = self.root / "invoice.pdf"
+        path.write_bytes(b"MZ" + b"\x00" * 256)
+        result = anti.inspect_file(path)
+        self.assertEqual(result["status"], "threat")
+        self.assertTrue(any("disguised" in reason for reason in result["reasons"]))
+
+    def test_symlink_is_not_followed(self):
+        target = self.root / "target.txt"
+        target.write_text("harmless", encoding="utf-8")
+        link = self.root / "link.txt"
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlink creation is unavailable on this platform")
+        result = anti.inspect_file(link)
+        self.assertEqual(result["status"], "skipped")
+        self.assertIsNone(result["sha256"])
+
+    def test_oversized_file_is_skipped_before_reading(self):
+        path = self.root / "large.bin"
+        with path.open("wb") as stream:
+            stream.truncate(anti.MAX_SIZE + 1)
+        result = anti.inspect_file(path)
+        self.assertEqual(result["status"], "skipped")
+        self.assertIsNone(result["sha256"])
+
+    def test_quarantine_refuses_non_critical_verdict(self):
+        path = self.root / "ordinary.txt"
+        path.write_text("harmless", encoding="utf-8")
+        result = {
+            "status": "suspicious",
+            "severity": "high",
+            "sha256": anti.sha256_file(path),
+            "reasons": [],
+            "quarantined": False,
+        }
+        self.assertFalse(anti.quarantine_file(path, result))
+        self.assertTrue(path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
