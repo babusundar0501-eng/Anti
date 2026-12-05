@@ -14,7 +14,7 @@ Anti is an early-stage, cross-platform **on-demand file scanner**. Its working c
 - Heuristic triage: checks PE samples for multiple process-injection API names and unusually high entropy. These are clues, not proof of malware.
 - EICAR test detection: recognizes the harmless standard antivirus test string.
 - Reversible quarantine: optionally moves only critical findings after re-checking their SHA-256. The move is atomic on the same volume; cross-volume quarantine is refused rather than falling back to a non-atomic move. Restore uses an exclusive destination create and verifies the hash before completing.
-- JSON report: ~/.anti/last_scan.json (Windows: %USERPROFILE%\\.anti\\last_scan.json).
+- JSON report: ~/.anti/last_scan.json (Windows: %USERPROFILE%\\.anti\\last_scan.json). Reports are written to a temporary file, flushed, and atomically replaced so an interrupted write does not leave a partially-written report; on POSIX systems the temporary report is restricted to the owner where supported.
 
 ## Requirements
 
