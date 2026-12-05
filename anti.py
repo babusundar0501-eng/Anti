@@ -500,7 +500,26 @@ def run_scan(targets, auto=False) -> int:
     }
     APP_DIR.mkdir(parents=True, exist_ok=True)
     output = APP_DIR / "last_scan.json"
-    output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    # Write reports atomically so interruption never leaves truncated JSON.
+    fd, temp_name = tempfile.mkstemp(prefix=".last-scan-", suffix=".tmp", dir=APP_DIR)
+    temp_path = Path(temp_name)
+    try:
+        try:
+            os.chmod(temp_path, 0o600)
+        except OSError:
+            pass
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(report, stream, indent=2)
+            stream.write("\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_path, output)
+    except Exception:
+        try:
+            temp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     print(
         f"\nInspected {len(results)} | threats {counts['threat']} | "
         f"suspicious {counts['suspicious']} | changed {counts['changed']} | "
