@@ -1,6 +1,10 @@
 """Harmless regression tests for the Anti scanner's core verdict pipeline."""
+import contextlib
+import io
+import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import anti
@@ -56,6 +60,19 @@ class ScannerRegressionTests(unittest.TestCase):
         result = anti.inspect_file(path)
         self.assertEqual(result["status"], "skipped")
         self.assertIsNone(result["sha256"])
+
+    def test_scan_report_is_valid_json_with_trailing_newline(self):
+        target = self.root / "notes.txt"
+        target.write_text("harmless", encoding="utf-8")
+        with patch.object(anti, "APP_DIR", self.root / "app-data"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(anti.run_scan([target]), 0)
+            report_path = self.root / "app-data" / "last_scan.json"
+            raw = report_path.read_text(encoding="utf-8")
+            self.assertTrue(raw.endswith("\n"))
+            report = json.loads(raw)
+            self.assertEqual(report["files_inspected"], 1)
+            self.assertEqual(report["summary"]["clean"], 1)
 
     def test_quarantine_refuses_non_critical_verdict(self):
         path = self.root / "ordinary.txt"
