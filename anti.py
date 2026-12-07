@@ -499,7 +499,15 @@ def run_scan(targets, auto=False) -> int:
         "results": results,
     }
     APP_DIR.mkdir(parents=True, exist_ok=True)
+    if APP_DIR.is_symlink() or not APP_DIR.is_dir():
+        raise OSError("Scan-report directory must be a real directory, not a symbolic link")
+    try:
+        os.chmod(APP_DIR, 0o700)
+    except OSError:
+        pass
     output = APP_DIR / "last_scan.json"
+    if output.is_symlink():
+        raise OSError("Refusing to replace a symbolic-link scan report")
     # Write reports atomically so interruption never leaves truncated JSON.
     fd, temp_name = tempfile.mkstemp(prefix=".last-scan-", suffix=".tmp", dir=APP_DIR)
     temp_path = Path(temp_name)
