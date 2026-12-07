@@ -74,6 +74,39 @@ class ScannerRegressionTests(unittest.TestCase):
             self.assertEqual(report["files_inspected"], 1)
             self.assertEqual(report["summary"]["clean"], 1)
 
+    def test_scan_report_refuses_symlink_directory(self):
+        target = self.root / "notes.txt"
+        target.write_text("harmless", encoding="utf-8")
+        real_dir = self.root / "real-app-data"
+        real_dir.mkdir()
+        link_dir = self.root / "app-data-link"
+        try:
+            link_dir.symlink_to(real_dir, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks are unavailable on this platform")
+        with patch.object(anti, "APP_DIR", link_dir):
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(OSError, "symbolic link"):
+                    anti.run_scan([target])
+        self.assertFalse((real_dir / "last_scan.json").exists())
+
+    def test_scan_report_refuses_symlink_output(self):
+        target = self.root / "notes.txt"
+        target.write_text("harmless", encoding="utf-8")
+        with patch.object(anti, "APP_DIR", self.root / "app-data"):
+            anti.APP_DIR.mkdir()
+            protected = self.root / "protected.json"
+            protected.write_text('{"keep": true}', encoding="utf-8")
+            report_link = anti.APP_DIR / "last_scan.json"
+            try:
+                report_link.symlink_to(protected)
+            except (OSError, NotImplementedError):
+                self.skipTest("File symlinks are unavailable on this platform")
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(OSError, "symbolic-link"):
+                    anti.run_scan([target])
+            self.assertEqual(protected.read_text(encoding="utf-8"), '{"keep": true}')
+
     def test_quarantine_refuses_non_critical_verdict(self):
         path = self.root / "ordinary.txt"
         path.write_text("harmless", encoding="utf-8")
