@@ -107,6 +107,21 @@ class ScannerRegressionTests(unittest.TestCase):
                     anti.run_scan([target])
             self.assertEqual(protected.read_text(encoding="utf-8"), '{"keep": true}')
 
+    def test_scan_returns_nonzero_when_file_inspection_errors(self):
+        target = self.root / "unreadable.txt"
+        target.write_text("harmless", encoding="utf-8")
+        error_result = {
+            "path": str(target), "status": "error", "severity": "warning",
+            "reasons": ["Simulated permission error"], "sha256": None,
+            "size": None, "entropy": None, "quarantined": False,
+        }
+        with patch.object(anti, "APP_DIR", self.root / "app-data"):
+            with patch.object(anti, "inspect_file", return_value=error_result):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(anti.run_scan([target]), 1)
+        report = json.loads((self.root / "app-data" / "last_scan.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["summary"]["error"], 1)
+
     def test_quarantine_refuses_non_critical_verdict(self):
         path = self.root / "ordinary.txt"
         path.write_text("harmless", encoding="utf-8")
