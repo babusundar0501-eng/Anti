@@ -534,7 +534,7 @@ def run_scan(targets, auto=False) -> int:
         f"errors {counts['error']} | skipped {counts['skipped']}"
     )
     print(f"Report: {output}\nA clean result is not a safety guarantee. Anti is not real-time protection.")
-    return 1 if counts["threat"] or counts["suspicious"] or counts["changed"] else 0
+    return 1 if (counts["threat"] or counts["suspicious"] or counts["changed"] or counts["error"]) else 0
 
 
 def restore_item(item_id: str) -> bool:
