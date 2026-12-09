@@ -122,6 +122,34 @@ class ScannerRegressionTests(unittest.TestCase):
         report = json.loads((self.root / "app-data" / "last_scan.json").read_text(encoding="utf-8"))
         self.assertEqual(report["summary"]["error"], 1)
 
+    def test_restore_refuses_symlinked_destination_parent(self):
+        quarantine = self.root / "quarantine"
+        quarantine.mkdir()
+        stored = quarantine / "item.quarantined"
+        stored.write_bytes(b"harmless quarantined content")
+        real_parent = self.root / "real-parent"
+        real_parent.mkdir()
+        linked_parent = self.root / "linked-parent"
+        try:
+            linked_parent.symlink_to(real_parent, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks are unavailable on this platform")
+
+        destination = linked_parent / "restored.txt"
+        entry = {
+            "id": stored.name,
+            "stored_path": str(stored),
+            "original_path": str(destination),
+            "sha256": anti.sha256_file(stored),
+        }
+        with patch.object(anti, "QUARANTINE_DIR", quarantine):
+            with patch.object(anti, "MANIFEST", quarantine / "manifest.json"):
+                with patch.object(anti, "load_manifest", return_value=[entry]):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.assertFalse(anti.restore_item(stored.name))
+        self.assertFalse((real_parent / "restored.txt").exists())
+        self.assertTrue(stored.exists())
+
     def test_quarantine_refuses_non_critical_verdict(self):
         path = self.root / "ordinary.txt"
         path.write_text("harmless", encoding="utf-8")
