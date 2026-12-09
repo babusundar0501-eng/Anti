@@ -537,6 +537,24 @@ def run_scan(targets, auto=False) -> int:
     return 1 if (counts["threat"] or counts["suspicious"] or counts["changed"] or counts["error"]) else 0
 
 
+def _reject_symlink_components(path: Path) -> None:
+    """Reject existing symlink/reparse-like path components before filesystem writes.
+
+    This is defense in depth, not a substitute for directory-handle-relative
+    operations against a concurrent attacker who can modify parent directories.
+    """
+    path = Path(os.path.abspath(path))
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        current = current / part
+        try:
+            mode = current.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(mode):
+            raise OSError(f"Refusing path containing a symbolic link: {current}")
+
+
 def restore_item(item_id: str) -> bool:
     try:
         entries = load_manifest()
@@ -563,6 +581,9 @@ def restore_item(item_id: str) -> bool:
         if source.name != item_id or source.parent.resolve() != QUARANTINE_DIR.resolve():
             print("Restore blocked: quarantine path is outside the managed directory.")
             return False
+        _reject_symlink_components(QUARANTINE_DIR)
+        _reject_symlink_components(source)
+        _reject_symlink_components(destination.parent)
         if source.is_symlink() or not source.is_file():
             print("Quarantined file is missing or is not a regular file.")
             return False
@@ -580,6 +601,7 @@ def restore_item(item_id: str) -> bool:
             return False
 
         destination.parent.mkdir(parents=True, exist_ok=True)
+        _reject_symlink_components(destination.parent)
         source_hash_before_copy = sha256_file(source)
         fd = os.open(
             str(destination),
@@ -587,7 +609,10 @@ def restore_item(item_id: str) -> bool:
             0o600,
         )
         try:
-            with os.fdopen(fd, "wb") as output, source.open("rb") as input_stream:
+            source_fd = _open_readonly(source)
+            with os.fdopen(fd, "wb") as output, os.fdopen(source_fd, "rb") as input_stream:
+                if not stat.S_ISREG(os.fstat(input_stream.fileno()).st_mode):
+                    raise OSError("Quarantined source is not a regular file")
                 shutil.copyfileobj(input_stream, output, length=CHUNK)
                 output.flush()
                 os.fsync(output.fileno())
