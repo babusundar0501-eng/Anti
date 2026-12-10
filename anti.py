@@ -494,6 +494,7 @@ def run_scan(targets, auto=False) -> int:
         "created_at": datetime.now(timezone.utc).isoformat(),
         "targets": list(map(str, targets)),
         "files_inspected": len(results),
+        "scan_status": "no_files_scanned" if not results else "completed",
         "elapsed_seconds": elapsed,
         "summary": dict(counts),
         "results": results,
@@ -534,7 +535,7 @@ def run_scan(targets, auto=False) -> int:
         f"errors {counts['error']} | skipped {counts['skipped']}"
     )
     print(f"Report: {output}\nA clean result is not a safety guarantee. Anti is not real-time protection.")
-    return 1 if (counts["threat"] or counts["suspicious"] or counts["changed"] or counts["error"]) else 0
+    return 1 if (not results or counts["threat"] or counts["suspicious"] or counts["changed"] or counts["error"]) else 0
 
 
 def _reject_symlink_components(path: Path) -> None:
