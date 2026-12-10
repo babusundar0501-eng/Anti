@@ -107,6 +107,15 @@ class ScannerRegressionTests(unittest.TestCase):
                     anti.run_scan([target])
             self.assertEqual(protected.read_text(encoding="utf-8"), '{"keep": true}')
 
+    def test_empty_scan_is_not_reported_as_success(self):
+        missing = self.root / "missing-target"
+        with patch.object(anti, "APP_DIR", self.root / "app-data"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(anti.run_scan([missing]), 1)
+        report = json.loads((self.root / "app-data" / "last_scan.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["files_inspected"], 0)
+        self.assertEqual(report["scan_status"], "no_files_scanned")
+
     def test_scan_returns_nonzero_when_file_inspection_errors(self):
         target = self.root / "unreadable.txt"
         target.write_text("harmless", encoding="utf-8")
