@@ -159,6 +159,30 @@ class ScannerRegressionTests(unittest.TestCase):
         self.assertFalse((real_parent / "restored.txt").exists())
         self.assertTrue(stored.exists())
 
+    def test_partial_scan_records_traversal_errors_and_fails(self):
+        target = self.root / "notes.txt"
+        target.write_text("harmless", encoding="utf-8")
+
+        def files_with_error(targets, errors):
+            errors.append({
+                "path": str(self.root / "restricted"),
+                "error": "Permission denied",
+                "errno": 13,
+            })
+            yield target
+
+        with patch.object(anti, "APP_DIR", self.root / "app-data"):
+            with patch.object(anti, "iter_files", side_effect=files_with_error):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(anti.run_scan([self.root]), 1)
+
+        report = json.loads(
+            (self.root / "app-data" / "last_scan.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(report["scan_status"], "partial")
+        self.assertEqual(len(report["traversal_errors"]), 1)
+        self.assertEqual(report["traversal_errors"][0]["errno"], 13)
+
     def test_quarantine_refuses_non_critical_verdict(self):
         path = self.root / "ordinary.txt"
         path.write_text("harmless", encoding="utf-8")
