@@ -381,12 +381,17 @@ def quarantine_file(path: Path, result: dict) -> bool:
         return False
 
 
-def iter_files(targets):
+def iter_files(targets, traversal_errors=None):
+    """Yield eligible files and optionally collect structured traversal failures."""
+    if traversal_errors is None:
+        traversal_errors = []
     quarantine_root = QUARANTINE_DIR.resolve()
     for target in targets:
         target = Path(target)
         if not target.exists():
-            print(f"[SKIP] Not found: {target}")
+            message = {"path": str(target), "error": "Target does not exist"}
+            traversal_errors.append(message)
+            print(f"[ERROR] Not found: {target}")
             continue
         if target.is_file() and not target.is_symlink():
             try:
@@ -397,6 +402,11 @@ def iter_files(targets):
                 continue
         elif target.is_dir() and not target.is_symlink():
             def report_walk_error(error):
+                traversal_errors.append({
+                    "path": str(error.filename or root_path),
+                    "error": str(error),
+                    "errno": error.errno,
+                })
                 print(f"[ERROR] Cannot access {error.filename}: {error}")
 
             for root, dirs, files in os.walk(
@@ -453,6 +463,7 @@ def pc_targets() -> list[Path]:
 def run_scan(targets, auto=False) -> int:
     started = time.time()
     results = []
+    traversal_errors = []
     seen = set()
     print("\nANTI SECURITY SCANNER\nTargets: " + ", ".join(map(str, targets)))
     print(
@@ -464,7 +475,7 @@ def run_scan(targets, auto=False) -> int:
         )
     )
 
-    for path in iter_files(targets):
+    for path in iter_files(targets, traversal_errors):
         try:
             key = str(path.resolve())
         except OSError:
@@ -494,7 +505,12 @@ def run_scan(targets, auto=False) -> int:
         "created_at": datetime.now(timezone.utc).isoformat(),
         "targets": list(map(str, targets)),
         "files_inspected": len(results),
-        "scan_status": "no_files_scanned" if not results else "completed",
+        "scan_status": (
+            "no_files_scanned" if not results
+            else "partial" if traversal_errors
+            else "completed"
+        ),
+        "traversal_errors": traversal_errors,
         "elapsed_seconds": elapsed,
         "summary": dict(counts),
         "results": results,
@@ -535,7 +551,10 @@ def run_scan(targets, auto=False) -> int:
         f"errors {counts['error']} | skipped {counts['skipped']}"
     )
     print(f"Report: {output}\nA clean result is not a safety guarantee. Anti is not real-time protection.")
-    return 1 if (not results or counts["threat"] or counts["suspicious"] or counts["changed"] or counts["error"]) else 0
+    return 1 if (
+        not results or traversal_errors or counts["threat"] or counts["suspicious"]
+        or counts["changed"] or counts["error"]
+    ) else 0
 
 
 def _reject_symlink_components(path: Path) -> None:
