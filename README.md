@@ -10,11 +10,12 @@ Anti is an early-stage, cross-platform **on-demand file scanner**. Its working c
 - Long scan: current user's home directory.
 - PC scan: detected drive roots on Windows or the root filesystem on macOS/Linux. This can take a long time and produce permission errors.
 - Custom scan: a file or folder selected by path.
-- File checks: SHA-256 hashes, PE/ELF magic bytes and executable/document extension mismatch detection.
+- File checks: SHA-256 hashes, PE/ELF/Mach-O magic bytes and executable/document extension mismatch detection. Hashing and sampling happen in one streaming pass.
 - Heuristic triage: checks PE samples for multiple process-injection API names and unusually high entropy. These are clues, not proof of malware.
 - EICAR test detection: recognizes the harmless standard antivirus test string.
-- Reversible quarantine: optionally moves only critical-confidence findings into a private quarantine folder. It never automatically deletes files.
-- JSON report: ~/.anti/last_scan.json (Windows: %USERPROFILE%\\.anti\\last_scan.json).
+- Reversible quarantine: optionally moves only critical findings after re-checking their SHA-256. The move is atomic on the same volume; cross-volume quarantine is refused rather than falling back to a non-atomic move. Restore uses an exclusive destination create and verifies the hash before completing.
+- Structured traversal errors: missing targets and `os.walk` access failures are recorded in the JSON report. Scans with traversal failures are marked `partial` and return a non-zero exit status; an empty scan remains `no_files_scanned`.
+- JSON report: ~/.anti/last_scan.json (Windows: %USERPROFILE%\\.anti\\last_scan.json). Reports are written to a temporary file, flushed, and atomically replaced so an interrupted write does not leave a partially-written report; on POSIX systems the temporary report is restricted to the owner where supported.
 
 ## Requirements
 
@@ -47,13 +48,13 @@ Restoration is blocked if the original destination already exists.
 
 ## Tests
 
-Run python -m unittest discover -s tests -v. Tests use temporary harmless files and the EICAR test string, never live malware.
+Run python -m unittest discover -s tests -v. Tests use temporary harmless files and the EICAR test string, never live malware. GitHub Actions runs the suite on Windows, macOS and Ubuntu with Python 3.10 and 3.14.
 
 ## Limitations
 
-- Entropy alone cannot identify malware; legitimate installers and compressed files may also have high entropy.
-- API-name checks are static clues and can be bypassed or occur in legitimate software.
-- EICAR is a test signature, not a maintained malware-signature database.
+- Entropy alone cannot identify malware; legitimate installers and compressed files may also have high entropy. API-name and entropy heuristics inspect only the first 1 MB sample and can produce false positives or miss threats.
+- API-name checks are static clues and can be bypassed or occur in legitimate software. A file detected as changing during a scan is marked inconclusive and is not eligible for automatic quarantine.
+- EICAR is a harmless test signature, not a maintained malware-signature database. No signed definition-update service is included yet.
 - This version does not inspect all process memory, block network traffic, prevent ransomware, or defend against administrator/root-level attackers.
 - A clean result means only that configured checks found no indicator. It does not certify a file is safe.
 - Scanning protected locations may require elevated permissions. Prefer least privilege.
