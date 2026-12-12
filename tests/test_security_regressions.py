@@ -197,5 +197,38 @@ class ScannerRegressionTests(unittest.TestCase):
         self.assertTrue(path.exists())
 
 
+    def test_scan_with_skipped_file_is_partial_and_nonzero(self):
+        target = self.root / "oversized.bin"
+        target.write_bytes(b"x" * 32)
+        skipped = {
+            "path": str(target), "status": "skipped", "severity": "info",
+            "reasons": ["Simulated policy skip"], "sha256": None,
+            "size": 32, "entropy": None, "quarantined": False,
+        }
+        with patch.object(anti, "APP_DIR", self.root / "app-data"):
+            with patch.object(anti, "inspect_file", return_value=skipped):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(anti.run_scan([target]), 1)
+        report = json.loads((self.root / "app-data" / "last_scan.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["scan_status"], "partial")
+        self.assertEqual(report["summary"]["skipped"], 1)
+
+    def test_changed_file_makes_scan_partial(self):
+        target = self.root / "changing.bin"
+        target.write_bytes(b"x")
+        changed = {
+            "path": str(target), "status": "changed", "severity": "warning",
+            "reasons": ["Simulated concurrent modification"], "sha256": None,
+            "size": 1, "entropy": None, "quarantined": False,
+        }
+        with patch.object(anti, "APP_DIR", self.root / "app-data"):
+            with patch.object(anti, "inspect_file", return_value=changed):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(anti.run_scan([target]), 1)
+        report = json.loads((self.root / "app-data" / "last_scan.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["scan_status"], "partial")
+        self.assertEqual(report["summary"]["changed"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
