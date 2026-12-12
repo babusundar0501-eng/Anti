@@ -507,7 +507,9 @@ def run_scan(targets, auto=False) -> int:
         "files_inspected": len(results),
         "scan_status": (
             "no_files_scanned" if not results
-            else "partial" if traversal_errors
+            else "partial" if traversal_errors or any(
+                item["status"] in ("skipped", "error", "changed") for item in results
+            )
             else "completed"
         ),
         "traversal_errors": traversal_errors,
