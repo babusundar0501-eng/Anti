@@ -555,7 +555,7 @@ def run_scan(targets, auto=False) -> int:
     print(f"Report: {output}\nA clean result is not a safety guarantee. Anti is not real-time protection.")
     return 1 if (
         not results or traversal_errors or counts["threat"] or counts["suspicious"]
-        or counts["changed"] or counts["error"]
+        or counts["changed"] or counts["error"] or counts["skipped"]
     ) else 0
 
 
