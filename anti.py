@@ -388,6 +388,13 @@ def iter_files(targets, traversal_errors=None):
     quarantine_root = QUARANTINE_DIR.resolve()
     for target in targets:
         target = Path(target)
+        if target.is_symlink():
+            traversal_errors.append({
+                "path": str(target),
+                "kind": "policy_exclusion",
+                "error": "Symbolic-link target excluded; contents were not scanned",
+            })
+            continue
         if not target.exists():
             message = {"path": str(target), "error": "Target does not exist"}
             traversal_errors.append(message)
@@ -418,25 +425,41 @@ def iter_files(targets, traversal_errors=None):
                     candidate = root_path / name
                     try:
                         resolved = candidate.resolve()
-                        if (
-                            not candidate.is_symlink()
-                            and resolved != quarantine_root
-                            and quarantine_root not in resolved.parents
-                        ):
+                        if candidate.is_symlink():
+                            traversal_errors.append({
+                                "path": str(candidate),
+                                "kind": "policy_exclusion",
+                                "error": "Symbolic-link directory excluded; contents were not scanned",
+                            })
+                        elif resolved != quarantine_root and quarantine_root not in resolved.parents:
                             safe_dirs.append(name)
-                    except OSError:
-                        continue
+                    except OSError as exc:
+                        traversal_errors.append({
+                            "path": str(candidate),
+                            "error": f"Could not resolve directory: {exc}",
+                            "errno": getattr(exc, "errno", None),
+                        })
                 dirs[:] = safe_dirs
 
                 for name in files:
                     candidate = root_path / name
                     if candidate.is_symlink():
+                        traversal_errors.append({
+                            "path": str(candidate),
+                            "kind": "policy_exclusion",
+                            "error": "Symbolic-link file excluded; target was not scanned",
+                        })
                         continue
                     try:
                         resolved = candidate.resolve()
                         if resolved == quarantine_root or quarantine_root in resolved.parents:
                             continue
-                    except OSError:
+                    except OSError as exc:
+                        traversal_errors.append({
+                            "path": str(candidate),
+                            "error": f"Could not resolve file: {exc}",
+                            "errno": getattr(exc, "errno", None),
+                        })
                         continue
                     yield candidate
 
