@@ -183,6 +183,27 @@ class ScannerRegressionTests(unittest.TestCase):
         self.assertEqual(len(report["traversal_errors"]), 1)
         self.assertEqual(report["traversal_errors"][0]["errno"], 13)
 
+    def test_scan_with_symlink_file_records_exclusion_and_is_partial(self):
+        target = self.root / "ordinary.txt"
+        target.write_text("harmless", encoding="utf-8")
+        link = self.root / "linked.txt"
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("File symlinks are unavailable on this platform")
+        with patch.object(anti, "APP_DIR", self.root / "app-data"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(anti.run_scan([self.root]), 1)
+        report = json.loads(
+            (self.root / "app-data" / "last_scan.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(report["scan_status"], "partial")
+        self.assertTrue(any(
+            item.get("kind") == "policy_exclusion" and item["path"] == str(link)
+            for item in report["traversal_errors"]
+        ))
+        self.assertEqual(report["files_inspected"], 1)
+
     def test_quarantine_refuses_non_critical_verdict(self):
         path = self.root / "ordinary.txt"
         path.write_text("harmless", encoding="utf-8")
