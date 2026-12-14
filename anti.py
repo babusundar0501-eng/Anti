@@ -405,7 +405,12 @@ def iter_files(targets, traversal_errors=None):
                 resolved = target.resolve()
                 if resolved != quarantine_root and quarantine_root not in resolved.parents:
                     yield target
-            except OSError:
+            except OSError as exc:
+                traversal_errors.append({
+                    "path": str(target),
+                    "error": f"Could not resolve scan target: {exc}",
+                    "errno": getattr(exc, "errno", None),
+                })
                 continue
         elif target.is_dir() and not target.is_symlink():
             def report_walk_error(error):
