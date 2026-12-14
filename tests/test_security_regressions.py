@@ -204,6 +204,17 @@ class ScannerRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(report["files_inspected"], 1)
 
+    def test_unresolvable_file_target_is_recorded_as_traversal_error(self):
+        target = self.root / "notes.txt"
+        target.write_text("harmless", encoding="utf-8")
+        errors = []
+        with patch.object(target, "resolve", side_effect=OSError(13, "Permission denied")):
+            self.assertEqual(list(anti.iter_files([target], errors)), [])
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]["path"], str(target))
+        self.assertEqual(errors[0]["errno"], 13)
+        self.assertIn("Could not resolve scan target", errors[0]["error"])
+
     def test_quarantine_refuses_non_critical_verdict(self):
         path = self.root / "ordinary.txt"
         path.write_text("harmless", encoding="utf-8")
