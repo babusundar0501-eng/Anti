@@ -236,6 +236,7 @@ def inspect_file(path: Path) -> dict:
 
 
 def load_manifest() -> list[dict]:
+    _reject_symlink_components(QUARANTINE_DIR)
     if MANIFEST.is_symlink():
         raise ValueError("Quarantine manifest must not be a symbolic link")
     try:
