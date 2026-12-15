@@ -261,6 +261,20 @@ class ScannerRegressionTests(unittest.TestCase):
         self.assertEqual(report["scan_status"], "partial")
         self.assertEqual(report["summary"]["changed"], 1)
 
+    def test_manifest_read_refuses_symlinked_quarantine_directory(self):
+        real_dir = self.root / "real-quarantine"
+        real_dir.mkdir()
+        (real_dir / "manifest.json").write_text("[]", encoding="utf-8")
+        linked_dir = self.root / "linked-quarantine"
+        try:
+            linked_dir.symlink_to(real_dir, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks are unavailable on this platform")
+        with patch.object(anti, "QUARANTINE_DIR", linked_dir):
+            with patch.object(anti, "MANIFEST", linked_dir / "manifest.json"):
+                with self.assertRaisesRegex(OSError, "symbolic link"):
+                    anti.load_manifest()
+
 
 if __name__ == "__main__":
     unittest.main()
