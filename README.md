@@ -82,3 +82,17 @@ Open `os/index.html` in a modern browser. It provides an OS-style desktop, Anti 
 This is a **browser workspace, not a bootable operating system**. Browser sandboxing prevents it from scanning the entire computer, monitoring processes or memory, enforcing system quarantine, or providing real-time protection. Use the Python scanner (`anti.py`) for on-demand filesystem scans and keep the operating system's built-in antivirus enabled.
 
 The AntiOS test lab checks EICAR test-string detection, a harmless executable-header/document-extension mismatch fixture, benign text handling, and SHA-256 generation. GitHub Actions runs a Chromium smoke test for these browser checks. Passing these tests does not establish real-world malware detection effectiveness.
+
+
+## Security model and platform caveats
+
+- This is an on-demand user-mode triage scanner, not a complete antivirus or EDR product.
+- A clean result means only that configured checks found no indicator. EICAR is a harmless test signature, not a maintained malware database.
+- Heuristic checks can produce false positives and miss threats. Do not automatically delete files based only on heuristic findings.
+- Skipped, inaccessible, changed, and policy-excluded items make a scan partial; review those events rather than treating the report as full coverage.
+- Quarantine hashes provide integrity comparison, not authenticity. The local manifest is not cryptographically authenticated.
+- Symbolic links are excluded, but Windows junctions and other reparse points need separate native handling and platform-specific tests. Do not assume symlink checks cover them.
+- Same-volume atomic rename is used for quarantine; cross-volume moves are refused. Concurrent filesystem path replacement remains a platform-specific hardening area.
+- Keep Microsoft Defender or the operating system's supported antivirus enabled, and run scans with least privilege.
+
+Before making stronger protection claims, validate Windows/macOS/Linux behavior, add native Windows reparse-point tests, harden concurrent path operations, authenticate definition updates, and publish actual CI results. Missing or queued CI runs are not passing tests.
