@@ -276,5 +276,23 @@ class ScannerRegressionTests(unittest.TestCase):
                     anti.load_manifest()
 
 
+    def test_manifest_read_refuses_symlinked_ancestor_directory(self):
+        real_parent = self.root / "real-parent"
+        real_quarantine = real_parent / "quarantine"
+        real_quarantine.mkdir(parents=True)
+        (real_quarantine / "manifest.json").write_text("[]", encoding="utf-8")
+        linked_parent = self.root / "linked-parent"
+        try:
+            linked_parent.symlink_to(real_parent, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks are unavailable on this platform")
+
+        linked_quarantine = linked_parent / "quarantine"
+        with patch.object(anti, "QUARANTINE_DIR", linked_quarantine):
+            with patch.object(anti, "MANIFEST", linked_quarantine / "manifest.json"):
+                with self.assertRaisesRegex(OSError, "symbolic link"):
+                    anti.load_manifest()
+
+
 if __name__ == "__main__":
     unittest.main()
